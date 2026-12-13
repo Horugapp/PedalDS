@@ -1,0 +1,40 @@
+name: Compilar pedalera DSi
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar Makefile (plantilla oficial de devkitPro)
+        run: |
+          set -e
+          MK=$(find /opt/devkitpro/examples -path '*hello_world*' -name Makefile 2>/dev/null | head -1)
+          if [ -z "$MK" ]; then
+            (dkp-pacman -Sy --noconfirm nds-examples || pacman -Sy --noconfirm nds-examples) || true
+            MK=$(find /opt/devkitpro/examples -path '*hello_world*' -name Makefile 2>/dev/null | head -1)
+          fi
+          if [ -z "$MK" ]; then
+            git clone --depth 1 https://github.com/devkitPro/nds-examples.git /tmp/nds-examples
+            MK=$(find /tmp/nds-examples -path '*hello_world*' -name Makefile | head -1)
+          fi
+          echo "Usando plantilla: $MK"
+          cp "$MK" Makefile
+          # agregar libfat (guardar proyecto y exportar WAV en la SD)
+          sed -i -E 's/^(LIBS[[:space:]]*:=)/\1 -lfat/' Makefile
+          grep -nE '^(LIBS|TARGET|SOURCES)' Makefile
+
+      - name: Compilar
+        run: make
+
+      - name: Subir el .nds
+        uses: actions/upload-artifact@v4
+        with:
+          name: pedalera-nds
+          path: "*.nds"
